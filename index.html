@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Food Waste Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+    <h1>Food Waste Tracker</h1>
+
+    <!-- DONOR FORM -->
+    <h2>Donors</h2>
+    <form id="donorForm">
+        <input type="text" id="donorLocation" placeholder="Location" required>
+        <input type="text" id="donorContact" placeholder="Contact" required>
+        <input type="text" id="donorType" placeholder="Type (registered/non-registered)" required>
+        <button type="submit">Add Donor</button>
+    </form>
+    <table id="donorTable">
+        <thead>
+            <tr><th>ID</th><th>Location</th><th>Contact</th><th>Type</th><th>Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <!-- FOOD ITEM FORM -->
+    <h2>Food Items</h2>
+    <form id="foodForm">
+        <input type="text" id="foodName" placeholder="Food Name" required>
+        <input type="number" id="foodQty" placeholder="Quantity" required>
+        <input type="date" id="foodExpiry" required>
+        <input type="number" id="foodDonorId" placeholder="Donor ID" required>
+        <button type="submit">Add Food Item</button>
+    </form>
+    <table id="foodTable">
+        <thead>
+            <tr><th>ID</th><th>Name</th><th>Qty</th><th>Expiry</th><th>Donor ID</th><th>Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <!-- COLLECTION FORM -->
+    <h2>Collections</h2>
+    <form id="collectionForm">
+        <input type="date" id="collectionDate" required>
+        <input type="text" id="collectionStatus" placeholder="Status" required>
+        <input type="number" id="collectionFoodId" placeholder="Food ID" required>
+        <button type="submit">Add Collection</button>
+    </form>
+    <table id="collectionTable">
+        <thead>
+            <tr><th>ID</th><th>Date</th><th>Status</th><th>Food ID</th><th>Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <!-- REDISTRIBUTION FORM -->
+    <h2>Redistributions</h2>
+    <form id="redisForm">
+        <input type="text" id="redisCondition" placeholder="Condition" required>
+        <input type="date" id="redisDate" required>
+        <input type="number" id="redisFoodId" placeholder="Food ID" required>
+        <button type="submit">Add Redistribution</button>
+    </form>
+    <table id="redisTable">
+        <thead>
+            <tr><th>ID</th><th>Condition</th><th>Date</th><th>Food ID</th><th>Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+// ---------- GLOBAL VARIABLES FOR EDITING ----------
+let editingDonorId = null;
+let editingFoodId = null;
+let editingCollectionId = null;
+let editingRedisId = null;
+
+// ---------- DONOR CRUD ----------
+const donorForm = document.getElementById('donorForm');
+const donorTable = document.querySelector('#donorTable tbody');
+
+async function loadDonors() {
+    const res = await fetch('/donors');
+    const donors = await res.json();
+    donorTable.innerHTML = '';
+    donors.forEach(d => {
+        const row = donorTable.insertRow();
+        row.innerHTML = `
+            <td>${d.id}</td>
+            <td>${d.location}</td>
+            <td>${d.contact}</td>
+            <td>${d.type}</td>
+            <td>
+                <button class="edit">Edit</button>
+                <button class="delete">Delete</button>
+            </td>
+        `;
+        row.querySelector('.delete').addEventListener('click', () => deleteDonor(d.id));
+        row.querySelector('.edit').addEventListener('click', () => editDonor(d.id));
+    });
+}
+
+function editDonor(id) {
+    fetch('/donors')
+        .then(res => res.json())
+        .then(donors => {
+            const donor = donors.find(d => d.id === id);
+            if (!donor) return;
+
+            document.getElementById('donorLocation').value = donor.location;
+            document.getElementById('donorContact').value = donor.contact;
+            document.getElementById('donorType').value = donor.type;
+
+            editingDonorId = id;
+            donorForm.querySelector('button[type="submit"]').textContent = "Update Donor";
+        });
+}
+
+async function addDonor(e) {
+    e.preventDefault();
+    const data = {
+        location: document.getElementById('donorLocation').value,
+        contact: document.getElementById('donorContact').value,
+        type: document.getElementById('donorType').value
+    };
+
+    if (editingDonorId) {
+        await fetch(`/donors/${editingDonorId}`, {
+            method: 'PUT',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(data)
+        });
+        editingDonorId = null;
+        donorForm.querySelector('button[type="submit"]').textContent = "Add Donor";
+    } else {
+        await fetch('/donors', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(data)
+        });
+    }
+    donorForm.reset();
+    loadDonors();
+}
+
+async function deleteDonor(id){
+    await fetch(`/donors/${id}`, {method:'DELETE'});
+    loadDonors();
+}
+
+donorForm.onsubmit = addDonor;
+loadDonors();
+
+// ---------- FOOD ITEM CRUD ----------
+const foodForm = document.getElementById('foodForm');
+const foodTable = document.querySelector('#foodTable tbody');
+
+async function loadFoodItems() {
+    const res = await fetch('/food-items');
+    const items = await res.json();
+    foodTable.innerHTML = '';
+    items.forEach(f => {
+        const row = foodTable.insertRow();
+        row.innerHTML = `
+            <td>${f.f_id}</td>
+            <td>${f.name}</td>
+            <td>${f.quantity}</td>
+            <td>${f.expiry_date}</td>
+            <td>${f.donor_id}</td>
+            <td>
+                <button class="edit">Edit</button>
+                <button class="delete">Delete</button>
+            </td>
+        `;
+        row.querySelector('.delete').addEventListener('click', () => deleteFood(f.f_id));
+        row.querySelector('.edit').addEventListener('click', () => editFood(f.f_id));
+    });
+}
+
+function editFood(id){
+    fetch('/food-items')
+        .then(res => res.json())
+        .then(items => {
+            const f = items.find(f => f.f_id === id);
+            if(!f) return;
+            document.getElementById('foodName').value = f.name;
+            document.getElementById('foodQty').value = f.quantity;
+            document.getElementById('foodExpiry').value = f.expiry_date;
+            document.getElementById('foodDonorId').value = f.donor_id;
+            editingFoodId = id;
+            foodForm.querySelector('button[type="submit"]').textContent = "Update Food";
+        });
+}
+
+async function addFood(e){
+    e.preventDefault();
+    const data = {
+        name: document.getElementById('foodName').value,
+        quantity: document.getElementById('foodQty').value,
+        expiry_date: document.getElementById('foodExpiry').value,
+        donor_id: document.getElementById('foodDonorId').value
+    };
+
+    if(editingFoodId){
+        await fetch(`/food-items/${editingFoodId}`,{
+            method:'PUT',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(data)
+        });
+        editingFoodId = null;
+        foodForm.querySelector('button[type="submit"]').textContent = "Add Food";
+    } else {
+        await fetch('/food-items',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(data)
+        });
+    }
+
+    foodForm.reset();
+    loadFoodItems();
+}
+
+async function deleteFood(id){
+    await fetch(`/food-items/${id}`, {method:'DELETE'});
+    loadFoodItems();
+}
+
+foodForm.onsubmit = addFood;
+loadFoodItems();
+
+// ---------- COLLECTION CRUD ----------
+const collForm = document.getElementById('collectionForm');
+const collTable = document.querySelector('#collectionTable tbody');
+
+async function loadCollections() {
+    const res = await fetch('/collections');
+    const cols = await res.json();
+    collTable.innerHTML = '';
+    cols.forEach(c => {
+        const row = collTable.insertRow();
+        row.innerHTML = `
+            <td>${c.c_id}</td>
+            <td>${c.date}</td>
+            <td>${c.status}</td>
+            <td>${c.food_id}</td>
+            <td>
+                <button class="edit">Edit</button>
+                <button class="delete">Delete</button>
+            </td>
+        `;
+        row.querySelector('.delete').addEventListener('click', () => deleteCollection(c.c_id));
+        row.querySelector('.edit').addEventListener('click', () => editCollection(c.c_id));
+    });
+}
+
+function editCollection(id){
+    fetch('/collections')
+        .then(res => res.json())
+        .then(cols => {
+            const c = cols.find(c => c.c_id === id);
+            if(!c) return;
+            document.getElementById('collectionDate').value = c.date;
+            document.getElementById('collectionStatus').value = c.status;
+            document.getElementById('collectionFoodId').value = c.food_id;
+            editingCollectionId = id;
+            collForm.querySelector('button[type="submit"]').textContent = "Update Collection";
+        });
+}
+
+async function addCollection(e){
+    e.preventDefault();
+    const data = {
+        date: document.getElementById('collectionDate').value,
+        status: document.getElementById('collectionStatus').value,
+        food_id: document.getElementById('collectionFoodId').value
+    };
+
+    if(editingCollectionId){
+        await fetch(`/collections/${editingCollectionId}`,{
+            method:'PUT',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(data)
+        });
+        editingCollectionId = null;
+        collForm.querySelector('button[type="submit"]').textContent = "Add Collection";
+    } else {
+        await fetch('/collections',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(data)
+        });
+    }
+
+    collForm.reset();
+    loadCollections();
+}
+
+async function deleteCollection(id){
+    await fetch(`/collections/${id}`, {method:'DELETE'});
+    loadCollections();
+}
+
+collForm.onsubmit = addCollection;
+loadCollections();
+
+// ---------- REDISTRIBUTION CRUD ----------
+const redisForm = document.getElementById('redisForm');
+const redisTable = document.querySelector('#redisTable tbody');
+
+async function loadRedis() {
+    const res = await fetch('/redistributions');
+    const data = await res.json();
+    redisTable.innerHTML = '';
+    data.forEach(r => {
+        const row = redisTable.insertRow();
+        row.innerHTML = `
+            <td>${r.ri_id}</td>
+            <td>${r.condition_text}</td>
+            <td>${r.date}</td>
+            <td>${r.food_id}</td>
+            <td>
+                <button class="edit">Edit</button>
+                <button class="delete">Delete</button>
+            </td>
+        `;
+        row.querySelector('.delete').addEventListener('click', () => deleteRedis(r.ri_id));
+        row.querySelector('.edit').addEventListener('click', () => editRedis(r.ri_id));
+    });
+}
+
+function editRedis(id){
+    fetch('/redistributions')
+        .then(res => res.json())
+        .then(data => {
+            const r = data.find(r => r.ri_id === id);
+            if(!r) return;
+            document.getElementById('redisCondition').value = r.condition_text;
+            document.getElementById('redisDate').value = r.date;
+            document.getElementById('redisFoodId').value = r.food_id;
+            editingRedisId = id;
+            redisForm.querySelector('button[type="submit"]').textContent = "Update Redistribution";
+        });
+}
+
+async function addRedis(e){
+    e.preventDefault();
+    const data = {
+        condition_text: document.getElementById('redisCondition').value,
+        date: document.getElementById('redisDate').value,
+        food_id: document.getElementById('redisFoodId').value
+    };
+
+    if(editingRedisId){
+        await fetch(`/redistributions/${editingRedisId}`,{
+            method:'PUT',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(data)
+        });
+        editingRedisId = null;
+        redisForm.querySelector('button[type="submit"]').textContent = "Add Redistribution";
+    } else {
+        await fetch('/redistributions',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(data)
+        });
+    }
+
+    redisForm.reset();
+    loadRedis();
+}
+
+async function deleteRedis(id){
+    await fetch(`/redistributions/${id}`,{method:'DELETE'});
+    loadRedis();
+}
+
+redisForm.onsubmit = addRedis;
+loadRedis();
+</script>
+</body>
+</html>
